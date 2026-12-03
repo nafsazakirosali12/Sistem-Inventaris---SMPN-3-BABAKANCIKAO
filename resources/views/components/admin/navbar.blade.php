@@ -20,9 +20,9 @@
             <span class="text-[#0F766E] font-semibold">
                 @if(request()->routeIs('admin.dashboard'))
                     Dashboard
-                @elseif(request()->routeIs('admin.profile*'))
+                @elseif(request()->routeIs('admin.profile.*'))
                     Profil Admin
-                @elseif(request()->routeIs('admin.profil*'))
+                @elseif(request()->routeIs('admin.profil.*'))
                     Profil Sekolah
                 @elseif(request()->routeIs('admin.kategori*'))
                     Kategori

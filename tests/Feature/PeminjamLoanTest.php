@@ -756,5 +756,76 @@ class PeminjamLoanTest extends TestCase
         $dataMap = $response->viewData('categoriesDataMap');
         $this->assertEmpty($dataMap[$brokenCat->id]['all_units']);
     }
+
+    public function test_loan_validation_adapts_to_updated_sarpras_hours_and_days(): void
+    {
+        // Ubah jadwal operasional Sarpras menjadi Senin-Sabtu, 08:00 - 16:00
+        $profile = SchoolProfile::first();
+        $profile->update([
+            'hari_layanan' => 'Senin s.d. Sabtu',
+            'jam_buka' => '08:00',
+            'jam_tutup' => '16:00',
+            'hari_operasional' => [1, 2, 3, 4, 5, 6],
+        ]);
+
+        // Jam 07:30 sekarang berada di luar jam buka baru (08:00)
+        $earlyPinjam = Carbon::parse('2026-11-10 07:30:00', 'Asia/Jakarta');
+        $validKembali = Carbon::parse('2026-11-10 10:00:00', 'Asia/Jakarta');
+
+        $failResponse = $this->actingAs($this->peminjam)->post(route('peminjam.peminjaman.store'), [
+            'category_id' => $this->category->id,
+            'nama_peminjam' => 'Guru Pagi',
+            'jumlah' => 1,
+            'tanggal_pinjam' => $earlyPinjam->format('Y-m-d H:i:s'),
+            'tanggal_kembali' => $validKembali->format('Y-m-d H:i:s'),
+            'alasan_tujuan' => 'Persiapan kelas pagi',
+        ]);
+        $failResponse->assertSessionHasErrors('tanggal_pinjam');
+
+        // Hari Sabtu jam 14:00 - 15:30 sekarang valid sesuai jadwal baru
+        $satPinjam = Carbon::parse('2026-11-14 14:00:00', 'Asia/Jakarta');
+        $satKembali = Carbon::parse('2026-11-14 15:30:00', 'Asia/Jakarta');
+
+        $okResponse = $this->actingAs($this->peminjam)->post(route('peminjam.peminjaman.store'), [
+            'category_id' => $this->category->id,
+            'nama_peminjam' => 'Guru Ekstrakurikuler',
+            'jumlah' => 1,
+            'tanggal_pinjam' => $satPinjam->format('Y-m-d H:i:s'),
+            'tanggal_kembali' => $satKembali->format('Y-m-d H:i:s'),
+            'alasan_tujuan' => 'Kegiatan ekstrakurikuler hari Sabtu',
+        ]);
+        $okResponse->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('loans', [
+            'nama_peminjam' => 'Guru Ekstrakurikuler',
+            'status' => 'dipinjam',
+        ]);
+    }
+
+    public function test_failed_loan_submission_preserves_old_inputs_and_reopens_modal(): void
+    {
+        $pinjamTime = Carbon::now()->addMinutes(30);
+        $kembaliTime = Carbon::now()->addHours(2);
+
+        $response = $this->actingAs($this->peminjam)
+            ->from(route('peminjam.inventaris.index'))
+            ->post(route('peminjam.peminjaman.store'), [
+                'nama_peminjam' => 'Pak Budi',
+                'tanggal_pinjam' => $pinjamTime->format('Y-m-d\TH:i'),
+                'tanggal_kembali' => $kembaliTime->format('Y-m-d\TH:i'),
+                'alasan_tujuan' => 'ok', // kurang dari 3 karakter
+                'items' => [
+                    ['category_id' => $this->category->id, 'jumlah' => 2],
+                ],
+            ]);
+
+        $response->assertRedirect(route('peminjam.inventaris.index'));
+        $response->assertSessionHasErrors('alasan_tujuan');
+
+        $followResponse = $this->actingAs($this->peminjam)->get(route('peminjam.inventaris.index'));
+        $followResponse->assertStatus(200);
+        $followResponse->assertSee('reopenModal: true');
+        $followResponse->assertSee('borrowerName: "Pak Budi"');
+        $followResponse->assertSee('alasanTujuan: "ok"');
+    }
 }
 

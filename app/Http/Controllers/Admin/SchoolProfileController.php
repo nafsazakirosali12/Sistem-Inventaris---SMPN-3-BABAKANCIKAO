@@ -137,16 +137,24 @@ class SchoolProfileController extends Controller
         // 4. Handle Jadwal Layanan Kantor Sarpras
         if ($request->has('hari_layanan')) {
             $validated['hari_layanan'] = trim($request->input('hari_layanan')) ?: 'Senin s.d. Jumat';
+        }
+        if ($request->has('hari_layanan') || $request->has('hari_operasional')) {
             $ops = $request->input('hari_operasional');
             $validated['hari_operasional'] = (!empty($ops) && is_array($ops))
-                ? array_values(array_map('intval', $ops))
+                ? array_values(array_unique(array_map('intval', $ops)))
                 : [1, 2, 3, 4, 5];
         }
-        if ($request->has('jam_buka')) {
-            $validated['jam_buka'] = substr($request->input('jam_buka'), 0, 5) ?: '07:00';
+        if ($request->filled('jam_buka')) {
+            $validated['jam_buka'] = substr(str_replace('.', ':', trim($request->input('jam_buka'))), 0, 5) ?: '07:00';
         }
-        if ($request->has('jam_tutup')) {
-            $validated['jam_tutup'] = substr($request->input('jam_tutup'), 0, 5) ?: '13:00';
+        if ($request->filled('jam_tutup')) {
+            $validated['jam_tutup'] = substr(str_replace('.', ':', trim($request->input('jam_tutup'))), 0, 5) ?: '13:00';
+        }
+
+        if (isset($validated['jam_buka']) && isset($validated['jam_tutup']) && $validated['jam_tutup'] <= $validated['jam_buka']) {
+            return redirect()->back()
+                ->withInput()
+                ->withErrors(['jam_tutup' => 'Jam tutup operasional harus lebih akhir dari jam buka operasional.']);
         }
 
         // Filter only columns that exist in the database table to prevent SQLSTATE[42S22] errors

@@ -691,12 +691,51 @@
                         title: 'Form Belum Lengkap',
                         text: 'Nama sekolah, NPSN (8 digit), dan alamat sekolah wajib diisi.',
                         confirmButtonColor: '#0F766E',
+                        confirmButtonText: 'Tutup',
                         width: '22rem',
                         customClass: {
                             popup: 'rounded-2xl font-sans shadow-xl border border-[#D9E4E2] p-5 text-center',
                             title: 'text-sm font-bold text-[#1F2937] m-0 mb-1',
                             htmlContainer: 'text-xs text-[#4B5563] m-0 mb-4 leading-relaxed',
-                            confirmButton: 'px-4 py-2 rounded-lg text-xs font-semibold bg-[#0F766E] text-white'
+                            confirmButton: 'px-4 py-2 rounded-lg text-xs font-semibold bg-[#0F766E] hover:bg-[#115E59] text-white shadow-sm'
+                        }
+                    });
+                    return;
+                }
+
+                const jamBuka = document.getElementById('jam_buka') ? document.getElementById('jam_buka').value.trim() : '';
+                const jamTutup = document.getElementById('jam_tutup') ? document.getElementById('jam_tutup').value.trim() : '';
+                const hariLayanan = (this.hariLayanan || '').trim();
+
+                if (!hariLayanan || this.selectedDays.length === 0 || !jamBuka || !jamTutup) {
+                    Swal.fire({
+                        title: 'Form Belum Lengkap',
+                        text: 'Hari layanan, hari operasional (minimal 1 hari), jam buka, dan jam tutup wajib diisi.',
+                        confirmButtonColor: '#0F766E',
+                        confirmButtonText: 'Tutup',
+                        width: '22rem',
+                        customClass: {
+                            popup: 'rounded-2xl font-sans shadow-xl border border-[#D9E4E2] p-5 text-center',
+                            title: 'text-sm font-bold text-[#1F2937] m-0 mb-1',
+                            htmlContainer: 'text-xs text-[#4B5563] m-0 mb-4 leading-relaxed',
+                            confirmButton: 'px-4 py-2 rounded-lg text-xs font-semibold bg-[#0F766E] hover:bg-[#115E59] text-white shadow-sm'
+                        }
+                    });
+                    return;
+                }
+
+                if (jamTutup <= jamBuka) {
+                    Swal.fire({
+                        title: 'Jam Operasional Tidak Valid',
+                        text: 'Jam tutup operasional harus lebih akhir dari jam buka operasional.',
+                        confirmButtonColor: '#0F766E',
+                        confirmButtonText: 'Tutup',
+                        width: '22rem',
+                        customClass: {
+                            popup: 'rounded-2xl font-sans shadow-xl border border-[#D9E4E2] p-5 text-center',
+                            title: 'text-sm font-bold text-[#1F2937] m-0 mb-1',
+                            htmlContainer: 'text-xs text-[#4B5563] m-0 mb-4 leading-relaxed',
+                            confirmButton: 'px-4 py-2 rounded-lg text-xs font-semibold bg-[#0F766E] hover:bg-[#115E59] text-white shadow-sm'
                         }
                     });
                     return;

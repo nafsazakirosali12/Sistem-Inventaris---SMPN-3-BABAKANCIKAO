@@ -3,6 +3,32 @@
 @section('title', 'Katalog Inventaris & Peminjaman - ' . ($schoolProfile->nama_sekolah ?? 'SMPN 3 Babakancikao'))
 
 @section('content')
+@php
+    $hasOldLoanInput = ($errors->any() || session('error')) && (
+        old('nama_peminjam') !== null ||
+        old('alasan_tujuan') !== null ||
+        old('tanggal_pinjam') !== null ||
+        old('tanggal_kembali') !== null ||
+        old('items') !== null
+    );
+    $restoredCategories = [];
+    if ($hasOldLoanInput && is_array(old('items'))) {
+        foreach (old('items') as $oldItem) {
+            if (!empty($oldItem['category_id']) && !empty($oldItem['jumlah'])) {
+                $restoredCategories[] = [
+                    'category_id' => (int) $oldItem['category_id'],
+                    'qty' => (int) $oldItem['jumlah'],
+                ];
+            }
+        }
+    }
+    $restoredPinjam = $hasOldLoanInput && old('tanggal_pinjam')
+        ? substr(str_replace(' ', 'T', old('tanggal_pinjam')), 0, 16)
+        : '';
+    $restoredKembali = $hasOldLoanInput && old('tanggal_kembali')
+        ? substr(str_replace(' ', 'T', old('tanggal_kembali')), 0, 16)
+        : '';
+@endphp
 <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8"
      x-data="peminjamKatalogApp({
          categoriesData: {{ json_encode($categoriesDataMap) }},
@@ -11,6 +37,14 @@
              jamBuka: {{ json_encode($schoolProfile->jam_buka ? substr($schoolProfile->jam_buka, 0, 5) : '07:00') }},
              jamTutup: {{ json_encode($schoolProfile->jam_tutup ? substr($schoolProfile->jam_tutup, 0, 5) : '13:00') }},
              hariOperasional: {{ json_encode($schoolProfile->hari_operasional ? (is_array($schoolProfile->hari_operasional) ? $schoolProfile->hari_operasional : json_decode($schoolProfile->hari_operasional, true)) : [1, 2, 3, 4, 5]) }}
+         },
+         oldLoan: {
+             reopenModal: {{ json_encode($hasOldLoanInput) }},
+             borrowerName: {{ json_encode($hasOldLoanInput ? old('nama_peminjam', '') : '') }},
+             tanggalPinjam: {{ json_encode($restoredPinjam) }},
+             tanggalKembali: {{ json_encode($restoredKembali) }},
+             alasanTujuan: {{ json_encode($hasOldLoanInput ? old('alasan_tujuan', '') : '') }},
+             selectedCategories: {{ json_encode($restoredCategories) }}
          }
      })">
 
@@ -684,9 +718,9 @@
                                            name="tanggal_pinjam"
                                            x-model="tanggalPinjam"
                                            :min="minPinjamDatetime"
-                                           @input="onPinjamChange()"
-                                           @change="onPinjamChange()"
-                                           @blur="onPinjamChange()"
+                                           @input="schedulePinjamChange()"
+                                           @change="schedulePinjamChange()"
+                                           @blur="flushPinjamChange()"
                                            required
                                            :class="isPinjamInPast ? 'border-red-500 focus:border-red-500 focus:ring-red-200' : 'border-[#D9E4E2] focus:border-[#0F766E] focus:ring-[#0F766E]/20'"
                                            class="w-full h-10 px-3 bg-[#F3F7F6] rounded-xl text-xs text-[#1F2937] border focus:bg-white focus:outline-none focus:ring-2 transition-all font-medium">
@@ -719,9 +753,9 @@
                                            name="tanggal_kembali"
                                            x-model="tanggalKembali"
                                            :min="minKembaliDatetime"
-                                           @input="onKembaliChange()"
-                                           @change="onKembaliChange()"
-                                           @blur="onKembaliChange()"
+                                           @input="scheduleKembaliChange()"
+                                           @change="scheduleKembaliChange()"
+                                           @blur="flushKembaliChange()"
                                            required
                                            :class="isKembaliInvalid ? 'border-red-500 focus:border-red-500 focus:ring-red-200' : 'border-[#D9E4E2] focus:border-[#0F766E] focus:ring-[#0F766E]/20'"
                                            class="w-full h-10 px-3 bg-[#F3F7F6] rounded-xl text-xs text-[#1F2937] border focus:bg-white focus:outline-none focus:ring-2 transition-all font-medium">
@@ -822,36 +856,53 @@
                 hariOperasional: [1, 2, 3, 4, 5]
             },
             detailModalOpen: false,
-            loanModalOpen: false,
+            loanModalOpen: Boolean(config.oldLoan && config.oldLoan.reopenModal),
             selectedDetailCategory: null,
-            borrowerName: '', // Dikosongkan default agar peminjam menginput sendiri nama peminjam dan wajib diisi
-            tanggalPinjam: '',
-            tanggalKembali: '',
+            borrowerName: (config.oldLoan && config.oldLoan.borrowerName) ? config.oldLoan.borrowerName : '', // Dikosongkan default agar peminjam menginput sendiri nama peminjam dan wajib diisi
+            tanggalPinjam: (config.oldLoan && config.oldLoan.tanggalPinjam) ? config.oldLoan.tanggalPinjam : '',
+            tanggalKembali: (config.oldLoan && config.oldLoan.tanggalKembali) ? config.oldLoan.tanggalKembali : '',
             minPinjamDatetime: '',
             currentClockText: '',
-            alasanTujuan: '',
-            selectedCategories: [], // Array of { category_id: int, qty: int }
+            alasanTujuan: (config.oldLoan && config.oldLoan.alasanTujuan) ? config.oldLoan.alasanTujuan : '',
+            selectedCategories: (config.oldLoan && Array.isArray(config.oldLoan.selectedCategories)) ? config.oldLoan.selectedCategories : [], // Array of { category_id: int, qty: int }
             selectedAddCategoryId: '',
             isSubmitting: false,
+            _pinjamDebounceTimer: null,
+            _kembaliDebounceTimer: null,
+            _suppressScheduleEvents: false,
+
+            parseLocalDatetime(str) {
+                if (!str) return null;
+                const m = String(str).trim().match(/^(\d{4})-(\d{2})-(\d{2})[T\s](\d{2}):(\d{2})(?::(\d{2}))?/);
+                if (m) {
+                    return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]), Number(m[6] || 0), 0);
+                }
+                const d = new Date(str);
+                return isNaN(d.getTime()) ? null : d;
+            },
 
             getJamBukaHour() {
                 const parts = (this.sarprasSchedule?.jamBuka || '07:00').split(':');
-                return parseInt(parts[0], 10) || 7;
+                const h = parseInt(parts[0], 10);
+                return isNaN(h) ? 7 : h;
             },
 
             getJamBukaMinute() {
                 const parts = (this.sarprasSchedule?.jamBuka || '07:00').split(':');
-                return parseInt(parts[1], 10) || 0;
+                const m = parseInt(parts[1], 10);
+                return isNaN(m) ? 0 : m;
             },
 
             getJamTutupHour() {
                 const parts = (this.sarprasSchedule?.jamTutup || '13:00').split(':');
-                return parseInt(parts[0], 10) || 13;
+                const h = parseInt(parts[0], 10);
+                return isNaN(h) ? 13 : h;
             },
 
             getJamTutupMinute() {
                 const parts = (this.sarprasSchedule?.jamTutup || '13:00').split(':');
-                return parseInt(parts[1], 10) || 0;
+                const m = parseInt(parts[1], 10);
+                return isNaN(m) ? 0 : m;
             },
 
             isOperationalDay(d) {
@@ -894,8 +945,8 @@
 
             _checkSarprasHours(datetimeStr, label = 'peminjaman') {
                 if (!datetimeStr) return null;
-                const d = new Date(datetimeStr);
-                if (isNaN(d.getTime())) return null;
+                const d = this.parseLocalDatetime(datetimeStr);
+                if (!d) return null;
 
                 if (!this.isOperationalDay(d)) {
                     return `Kantor Sarpras tutup pada hari tersebut. Jadwal ${label} harus pada hari layanan (${this.sarprasSchedule.hariLayanan}).`;
@@ -914,35 +965,39 @@
             },
 
             dismissNativeCalendar() {
-                // 1. Lepaskan fokus dari elemen aktif saat ini
-                if (document.activeElement && typeof document.activeElement.blur === 'function') {
-                    document.activeElement.blur();
-                }
-
-                const pinjamEl = this.$refs.tanggalPinjamInput || document.querySelector('input[name="tanggal_pinjam"]');
-                const kembaliEl = this.$refs.tanggalKembaliInput || document.querySelector('input[name="tanggal_kembali"]');
-
-                // 2. Type toggle trick untuk menutup paksa popup kalender native browser seketika
-                [pinjamEl, kembaliEl].forEach(el => {
-                    if (el) {
-                        try {
-                            if (typeof el.blur === 'function') el.blur();
-                            const curVal = el.value;
-                            el.type = 'text';
-                            el.type = 'datetime-local';
-                            if (curVal) el.value = curVal;
-                            if (typeof el.blur === 'function') el.blur();
-                        } catch (e) {
-                            if (typeof el.blur === 'function') el.blur();
-                        }
-                    }
-                });
-
-                setTimeout(() => {
+                // Lepaskan fokus dan reset type input tanpa mengembalikan nilai lama yang invalid
+                this._suppressScheduleEvents = true;
+                try {
                     if (document.activeElement && typeof document.activeElement.blur === 'function') {
                         document.activeElement.blur();
                     }
-                }, 10);
+
+                    const fields = [
+                        { el: this.$refs.tanggalPinjamInput || document.querySelector('input[name="tanggal_pinjam"]'), val: this.tanggalPinjam },
+                        { el: this.$refs.tanggalKembaliInput || document.querySelector('input[name="tanggal_kembali"]'), val: this.tanggalKembali }
+                    ];
+
+                    fields.forEach(({ el, val }) => {
+                        if (!el) return;
+                        try {
+                            if (typeof el.blur === 'function') el.blur();
+                            el.type = 'text';
+                            el.type = 'datetime-local';
+                            el.value = val || '';
+                            if (typeof el.blur === 'function') el.blur();
+                        } catch (e) {
+                            el.value = val || '';
+                            if (typeof el.blur === 'function') el.blur();
+                        }
+                    });
+                } finally {
+                    setTimeout(() => {
+                        if (document.activeElement && typeof document.activeElement.blur === 'function') {
+                            document.activeElement.blur();
+                        }
+                        this._suppressScheduleEvents = false;
+                    }, 80);
+                }
             },
 
             openLoanModal() {
@@ -960,6 +1015,21 @@
             },
 
             submitLoanForm() {
+                if (this._pinjamDebounceTimer) {
+                    clearTimeout(this._pinjamDebounceTimer);
+                    this._pinjamDebounceTimer = null;
+                }
+                if (this._kembaliDebounceTimer) {
+                    clearTimeout(this._kembaliDebounceTimer);
+                    this._kembaliDebounceTimer = null;
+                }
+                if (this.$refs.tanggalPinjamInput && this.$refs.tanggalPinjamInput.value) {
+                    this.tanggalPinjam = this.$refs.tanggalPinjamInput.value;
+                }
+                if (this.$refs.tanggalKembaliInput && this.$refs.tanggalKembaliInput.value) {
+                    this.tanggalKembali = this.$refs.tanggalKembaliInput.value;
+                }
+
                 if (this.totalBorrowedCount === 0) {
                     if (typeof Swal !== 'undefined') {
                         Swal.fire({
@@ -1016,13 +1086,14 @@
                     return;
                 }
 
-                if (!this.alasanTujuan || !this.alasanTujuan.trim()) {
+                const trimmedReason = (this.alasanTujuan || '').trim();
+                if (!trimmedReason) {
                     if (typeof Swal !== 'undefined') {
                         Swal.fire({
                             title: 'Alasan Peminjaman Wajib Diisi',
                             text: 'Silakan masukkan keperluan atau alasan peminjaman terlebih dahulu.',
                             confirmButtonColor: '#0F766E',
-                            confirmButtonText: 'Mengerti',
+                            confirmButtonText: 'Tutup',
                             width: '22rem',
                             customClass: {
                                 popup: 'rounded-2xl font-sans shadow-xl border border-[#D9E4E2] p-5 text-center',
@@ -1044,6 +1115,67 @@
                         if (this.$refs.alasanTujuanInput) {
                             this.$refs.alasanTujuanInput.focus();
                         }
+                    }
+                    return;
+                }
+
+                if (trimmedReason.length < 3) {
+                    if (typeof Swal !== 'undefined') {
+                        Swal.fire({
+                            title: 'Perhatian',
+                            text: 'Keperluan atau alasan peminjaman minimal 3 karakter.',
+                            confirmButtonColor: '#0F766E',
+                            confirmButtonText: 'Tutup',
+                            width: '22rem',
+                            customClass: {
+                                popup: 'rounded-2xl font-sans shadow-xl border border-[#D9E4E2] p-5 text-center',
+                                title: 'text-sm font-bold text-[#DC2626] m-0 mb-1',
+                                htmlContainer: 'text-xs text-[#4B5563] m-0 mb-4 leading-relaxed',
+                                confirmButton: 'px-4 py-2 rounded-lg text-xs font-semibold bg-[#0F766E] hover:bg-[#115E59] text-white shadow-sm'
+                            }
+                        }).then(() => {
+                            this.loanModalOpen = true;
+                            setTimeout(() => {
+                                if (this.$refs.alasanTujuanInput) {
+                                    this.$refs.alasanTujuanInput.focus();
+                                }
+                            }, 50);
+                        });
+                    } else {
+                        alert('Keperluan atau alasan peminjaman minimal 3 karakter.');
+                        this.loanModalOpen = true;
+                        if (this.$refs.alasanTujuanInput) {
+                            this.$refs.alasanTujuanInput.focus();
+                        }
+                    }
+                    return;
+                }
+
+                if (trimmedReason.length > 500) {
+                    if (typeof Swal !== 'undefined') {
+                        Swal.fire({
+                            title: 'Perhatian',
+                            text: 'Keperluan atau alasan peminjaman maksimal 500 karakter.',
+                            confirmButtonColor: '#0F766E',
+                            confirmButtonText: 'Tutup',
+                            width: '22rem',
+                            customClass: {
+                                popup: 'rounded-2xl font-sans shadow-xl border border-[#D9E4E2] p-5 text-center',
+                                title: 'text-sm font-bold text-[#DC2626] m-0 mb-1',
+                                htmlContainer: 'text-xs text-[#4B5563] m-0 mb-4 leading-relaxed',
+                                confirmButton: 'px-4 py-2 rounded-lg text-xs font-semibold bg-[#0F766E] hover:bg-[#115E59] text-white shadow-sm'
+                            }
+                        }).then(() => {
+                            this.loanModalOpen = true;
+                            setTimeout(() => {
+                                if (this.$refs.alasanTujuanInput) {
+                                    this.$refs.alasanTujuanInput.focus();
+                                }
+                            }, 50);
+                        });
+                    } else {
+                        alert('Keperluan atau alasan peminjaman maksimal 500 karakter.');
+                        this.loanModalOpen = true;
                     }
                     return;
                 }
@@ -1278,10 +1410,47 @@
                 this.loanModalOpen = true;
             },
 
-            onPinjamChange() {
-                if (!this.tanggalPinjam) return;
+            schedulePinjamChange() {
+                if (this._suppressScheduleEvents) return;
+                if (this._pinjamDebounceTimer) clearTimeout(this._pinjamDebounceTimer);
+                this._pinjamDebounceTimer = setTimeout(() => {
+                    this._pinjamDebounceTimer = null;
+                    this.onPinjamChange();
+                }, 450);
+            },
 
-                const pinjamDate = new Date(this.tanggalPinjam);
+            flushPinjamChange() {
+                if (this._suppressScheduleEvents) return;
+                if (this._pinjamDebounceTimer) {
+                    clearTimeout(this._pinjamDebounceTimer);
+                    this._pinjamDebounceTimer = null;
+                }
+                this.onPinjamChange();
+            },
+
+            scheduleKembaliChange() {
+                if (this._suppressScheduleEvents) return;
+                if (this._kembaliDebounceTimer) clearTimeout(this._kembaliDebounceTimer);
+                this._kembaliDebounceTimer = setTimeout(() => {
+                    this._kembaliDebounceTimer = null;
+                    this.onKembaliChange();
+                }, 450);
+            },
+
+            flushKembaliChange() {
+                if (this._suppressScheduleEvents) return;
+                if (this._kembaliDebounceTimer) {
+                    clearTimeout(this._kembaliDebounceTimer);
+                    this._kembaliDebounceTimer = null;
+                }
+                this.onKembaliChange();
+            },
+
+            onPinjamChange() {
+                if (this._suppressScheduleEvents || !this.tanggalPinjam) return;
+
+                const pinjamDate = this.parseLocalDatetime(this.tanggalPinjam);
+                if (!pinjamDate) return;
                 const curVal = pinjamDate.getHours() * 60 + pinjamDate.getMinutes();
                 const bukaVal = this.getJamBukaHour() * 60 + this.getJamBukaMinute();
                 const tutupVal = this.getJamTutupHour() * 60 + this.getJamTutupMinute();
@@ -1358,25 +1527,39 @@
                     }
                 }
 
-                const pinjamTime = new Date(this.tanggalPinjam).getTime();
-                const kembaliTime = this.tanggalKembali ? new Date(this.tanggalKembali).getTime() : 0;
+                const updatedPinjamDate = this.parseLocalDatetime(this.tanggalPinjam);
+                const pinjamTime = updatedPinjamDate ? updatedPinjamDate.getTime() : 0;
+                const kembaliDate = this.parseLocalDatetime(this.tanggalKembali);
+                const kembaliTime = kembaliDate ? kembaliDate.getTime() : 0;
 
                 // Jika batas kembali belum ada atau berada di bawah/sama dengan waktu pinjam, mundurkan otomatis +2 jam
-                if (!this.tanggalKembali || kembaliTime <= pinjamTime) {
+                if (pinjamTime && (!this.tanggalKembali || kembaliTime <= pinjamTime)) {
                     let newKembali = new Date(pinjamTime + 2 * 60 * 60 * 1000);
                     const newTutupVal = this.getJamTutupHour() * 60 + this.getJamTutupMinute();
                     const newKembaliVal = newKembali.getHours() * 60 + newKembali.getMinutes();
-                    if (newKembali.toDateString() === pinjamDate.toDateString() && newKembaliVal > newTutupVal) {
+                    if (newKembali.toDateString() === updatedPinjamDate.toDateString() && newKembaliVal > newTutupVal) {
                         newKembali.setHours(this.getJamTutupHour(), this.getJamTutupMinute(), 0, 0);
+                    }
+                    if (newKembali.getTime() <= pinjamTime) {
+                        const nextDay = new Date(updatedPinjamDate);
+                        nextDay.setDate(nextDay.getDate() + 1);
+                        newKembali = this.getNextValidSarprasDate(nextDay);
+                        newKembali.setHours(this.getJamBukaHour(), this.getJamBukaMinute(), 0, 0);
+                        const twoHoursLater = new Date(newKembali.getTime() + 2 * 60 * 60 * 1000);
+                        const twoHoursVal = twoHoursLater.getHours() * 60 + twoHoursLater.getMinutes();
+                        newKembali = (twoHoursLater.toDateString() === newKembali.toDateString() && twoHoursVal <= newTutupVal)
+                            ? twoHoursLater
+                            : new Date(newKembali.getFullYear(), newKembali.getMonth(), newKembali.getDate(), this.getJamTutupHour(), this.getJamTutupMinute(), 0, 0);
                     }
                     this.tanggalKembali = this.formatDatetime(newKembali);
                 }
             },
 
             onKembaliChange() {
-                if (!this.tanggalKembali) return;
+                if (this._suppressScheduleEvents || !this.tanggalKembali) return;
 
-                const kembaliDate = new Date(this.tanggalKembali);
+                const kembaliDate = this.parseLocalDatetime(this.tanggalKembali);
+                if (!kembaliDate) return;
                 const curVal = kembaliDate.getHours() * 60 + kembaliDate.getMinutes();
                 const bukaVal = this.getJamBukaHour() * 60 + this.getJamBukaMinute();
                 const tutupVal = this.getJamTutupHour() * 60 + this.getJamTutupMinute();
@@ -1466,7 +1649,8 @@
                 if (!this.tanggalPinjam) {
                     this.resetPinjamToNow();
                 }
-                const pinjamDate = new Date(this.tanggalPinjam);
+                const pinjamDate = this.parseLocalDatetime(this.tanggalPinjam);
+                if (!pinjamDate) return;
 
                 if (targetNextDayHour !== null) {
                     // Pilihan cepat besok hari pada jam tertentu
@@ -1485,16 +1669,31 @@
                     if (targetDate.toDateString() === pinjamDate.toDateString() && targetVal > tutupVal) {
                         targetDate.setHours(this.getJamTutupHour(), this.getJamTutupMinute(), 0, 0);
                     }
+                    // Jika setelah clamp masih <= tanggalPinjam (misal pinjam tepat di jam tutup), arahkan ke hari operasional berikutnya
+                    if (targetDate.getTime() <= pinjamDate.getTime()) {
+                        const nextDay = new Date(pinjamDate);
+                        nextDay.setDate(nextDay.getDate() + 1);
+                        targetDate = this.getNextValidSarprasDate(nextDay);
+                        targetDate.setHours(this.getJamBukaHour(), this.getJamBukaMinute(), 0, 0);
+                        const added = new Date(targetDate.getTime() + hoursToAdd * 60 * 60 * 1000);
+                        const addedVal = added.getHours() * 60 + added.getMinutes();
+                        if (added.toDateString() === targetDate.toDateString() && addedVal <= tutupVal) {
+                            targetDate = added;
+                        } else {
+                            targetDate.setHours(this.getJamTutupHour(), this.getJamTutupMinute(), 0, 0);
+                        }
+                    }
                     this.tanggalKembali = this.formatDatetime(targetDate);
                 }
             },
 
             get isPinjamInPast() {
                 if (!this.tanggalPinjam) return false;
-                const pinjamTime = new Date(this.tanggalPinjam).getTime();
+                const pinjamDate = this.parseLocalDatetime(this.tanggalPinjam);
+                if (!pinjamDate) return false;
                 // Toleransi 15 menit agar waktu pengisian form & menit berjalan tidak dianggap masa lampau
                 const nowTime = new Date().getTime() - (15 * 60 * 1000);
-                return pinjamTime < nowTime;
+                return pinjamDate.getTime() < nowTime;
             },
 
             get minKembaliDatetime() {
@@ -1503,8 +1702,11 @@
 
             get kembaliErrorMessage() {
                 if (!this.tanggalKembali || !this.tanggalPinjam) return null;
-                const pinjamTime = new Date(this.tanggalPinjam).getTime();
-                const kembaliTime = new Date(this.tanggalKembali).getTime();
+                const pinjamDate = this.parseLocalDatetime(this.tanggalPinjam);
+                const kembaliDate = this.parseLocalDatetime(this.tanggalKembali);
+                if (!pinjamDate || !kembaliDate) return null;
+                const pinjamTime = pinjamDate.getTime();
+                const kembaliTime = kembaliDate.getTime();
 
                 if (kembaliTime <= pinjamTime) {
                     const pinjamDateStr = this.tanggalPinjam.split('T')[0];

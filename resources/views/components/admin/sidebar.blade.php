@@ -24,8 +24,8 @@
 
             <!-- 2. Profil Sekolah -->
             <a href="{{ route('admin.profil.index') }}"
-               class="flex items-center h-11 px-4 transition-all text-xs rounded-lg {{ request()->routeIs('admin.profil*') ? 'bg-[#0F766E] text-white font-bold border-l-4 border-[#2DD4BF] shadow-sm' : 'text-[#CCFBF1] hover:bg-white/10 hover:text-white font-medium' }}">
-                <span class="material-symbols-outlined mr-3 text-[20px] {{ request()->routeIs('admin.profil*') ? 'text-[#2DD4BF]' : '' }}">account_balance</span>
+               class="flex items-center h-11 px-4 transition-all text-xs rounded-lg {{ request()->routeIs('admin.profil.*') ? 'bg-[#0F766E] text-white font-bold border-l-4 border-[#2DD4BF] shadow-sm' : 'text-[#CCFBF1] hover:bg-white/10 hover:text-white font-medium' }}">
+                <span class="material-symbols-outlined mr-3 text-[20px] {{ request()->routeIs('admin.profil.*') ? 'text-[#2DD4BF]' : '' }}">account_balance</span>
                 <span>Profil Sekolah</span>
             </a>
 

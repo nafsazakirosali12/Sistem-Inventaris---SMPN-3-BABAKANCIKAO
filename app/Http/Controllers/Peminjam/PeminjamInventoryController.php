@@ -200,11 +200,13 @@ class PeminjamInventoryController extends Controller
         $jamBuka = $schoolProfile ? substr($schoolProfile->jam_buka, 0, 5) : '07:00';
         $jamTutup = $schoolProfile ? substr($schoolProfile->jam_tutup, 0, 5) : '13:00';
         $hariLayanan = $schoolProfile ? ($schoolProfile->hari_layanan ?: 'Senin s.d. Jumat') : 'Senin s.d. Jumat';
-        $hariOperasional = $schoolProfile ? $schoolProfile->hari_operasional : [1, 2, 3, 4, 5];
+        $hariOperasional = $schoolProfile
+            ? array_values(array_map('intval', (array)$schoolProfile->hari_operasional))
+            : [1, 2, 3, 4, 5];
 
         $validateSarprasHours = function ($attribute, $value, $fail) use ($jamBuka, $jamTutup, $hariLayanan, $hariOperasional) {
             try {
-                $dt = Carbon::parse($value)->timezone('Asia/Jakarta');
+                $dt = Carbon::parse($value, 'Asia/Jakarta')->timezone('Asia/Jakarta');
                 $label = $attribute === 'tanggal_pinjam' ? 'peminjaman' : 'pengembalian';
 
                 // dayOfWeekIso: 1 (Senin) .. 7 (Minggu)
@@ -230,8 +232,8 @@ class PeminjamInventoryController extends Controller
                 'date',
                 function ($attribute, $value, $fail) {
                     // Buffer toleransi 15 menit untuk pengisian form & latensi jaringan
-                    $pinjamTime = Carbon::parse($value);
-                    if ($pinjamTime->lt(Carbon::now()->subMinutes(15))) {
+                    $pinjamTime = Carbon::parse($value, 'Asia/Jakarta')->timezone('Asia/Jakarta');
+                    if ($pinjamTime->lt(Carbon::now('Asia/Jakarta')->subMinutes(15))) {
                         $fail('Tanggal dan jam peminjaman tidak boleh di waktu yang sudah lewat.');
                     }
                 },

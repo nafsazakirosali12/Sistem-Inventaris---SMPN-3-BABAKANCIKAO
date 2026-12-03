@@ -49,6 +49,13 @@ class AdminProfileTest extends TestCase
         $response->assertSee('admin');
         $response->assertSee('••••••••');
         $response->assertSee('Edit Profil');
+
+        // Pastikan link Profil Sekolah di sidebar tidak ikut aktif saat membuka Profil Admin
+        $content = $response->getContent();
+        $this->assertDoesNotMatchRegularExpression(
+            '/<a\s+href="' . preg_quote(route('admin.profil.index'), '/') . '"\s+class="[^"]*border-\[#2DD4BF\]/s',
+            $content
+        );
     }
 
     public function test_admin_can_update_username_and_name(): void
