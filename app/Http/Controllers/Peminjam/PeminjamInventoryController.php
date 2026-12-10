@@ -225,16 +225,22 @@ class PeminjamInventoryController extends Controller
             }
         };
 
+        $maxLoanDate = Carbon::now('Asia/Jakarta')->addMonthsNoOverflow(6)->endOfDay();
+
         $validated = $request->validate([
             'nama_peminjam' => 'required|string|max:150',
             'tanggal_pinjam' => [
                 'required',
                 'date',
-                function ($attribute, $value, $fail) {
+                function ($attribute, $value, $fail) use ($maxLoanDate) {
                     // Buffer toleransi 15 menit untuk pengisian form & latensi jaringan
                     $pinjamTime = Carbon::parse($value, 'Asia/Jakarta')->timezone('Asia/Jakarta');
                     if ($pinjamTime->lt(Carbon::now('Asia/Jakarta')->subMinutes(15))) {
                         $fail('Tanggal dan jam peminjaman tidak boleh di waktu yang sudah lewat.');
+                        return;
+                    }
+                    if ($pinjamTime->gt($maxLoanDate)) {
+                        $fail('Tanggal dan jam peminjaman maksimal hanya dapat dilakukan hingga 6 bulan ke depan.');
                     }
                 },
                 $validateSarprasHours,
@@ -243,6 +249,18 @@ class PeminjamInventoryController extends Controller
                 'required',
                 'date',
                 'after_or_equal:tanggal_pinjam',
+                function ($attribute, $value, $fail) use ($request) {
+                    try {
+                        $pinjamTime = Carbon::parse($request->input('tanggal_pinjam'), 'Asia/Jakarta')->timezone('Asia/Jakarta');
+                        $kembaliTime = Carbon::parse($value, 'Asia/Jakarta')->timezone('Asia/Jakarta');
+                        $maxKembali = $pinjamTime->copy()->addDays(7)->endOfDay();
+                        if ($kembaliTime->gt($maxKembali)) {
+                            $fail('Batas tanggal dan jam pengembalian maksimal 7 hari (1 minggu) dari tanggal peminjaman.');
+                        }
+                    } catch (\Exception $e) {
+                        // Format error ditangani oleh rule 'date'
+                    }
+                },
                 $validateSarprasHours,
             ],
             'alasan_tujuan' => 'required|string|min:3|max:500',

@@ -827,5 +827,104 @@ class PeminjamLoanTest extends TestCase
         $followResponse->assertSee('borrowerName: "Pak Budi"');
         $followResponse->assertSee('alasanTujuan: "ok"');
     }
+
+    public function test_cannot_borrow_more_than_six_months_ahead(): void
+    {
+        // setUp sets now = 2026-11-09 09:00 WIB -> 6 bulan ke depan = 2027-05-09
+        // Pilih Senin 2027-05-10 (hari dan jam kerja valid, tetapi melebihi batas 6 bulan)
+        $tooFarPinjam = Carbon::parse('2027-05-10 09:00:00', 'Asia/Jakarta');
+        $tooFarKembali = Carbon::parse('2027-05-10 11:00:00', 'Asia/Jakarta');
+
+        $responsePinjam = $this->actingAs($this->peminjam)->post(route('peminjam.peminjaman.store'), [
+            'category_id' => $this->category->id,
+            'nama_peminjam' => 'Guru Terlalu Jauh',
+            'jumlah' => 1,
+            'tanggal_pinjam' => $tooFarPinjam->format('Y-m-d H:i:s'),
+            'tanggal_kembali' => $tooFarKembali->format('Y-m-d H:i:s'),
+            'alasan_tujuan' => 'Kegiatan tahun depan',
+        ]);
+
+        $responsePinjam->assertSessionHasErrors('tanggal_pinjam');
+        $this->assertDatabaseMissing('loans', ['nama_peminjam' => 'Guru Terlalu Jauh']);
+
+        // Tanggal pinjam hari ini valid, tetapi tanggal kembali melebihi 6 bulan ke depan
+        $validPinjam = Carbon::now('Asia/Jakarta')->addHour();
+        $responseKembali = $this->actingAs($this->peminjam)->post(route('peminjam.peminjaman.store'), [
+            'category_id' => $this->category->id,
+            'nama_peminjam' => 'Guru Kembali Terlalu Jauh',
+            'jumlah' => 1,
+            'tanggal_pinjam' => $validPinjam->format('Y-m-d H:i:s'),
+            'tanggal_kembali' => $tooFarKembali->format('Y-m-d H:i:s'),
+            'alasan_tujuan' => 'Kegiatan jangka panjang',
+        ]);
+
+        $responseKembali->assertSessionHasErrors('tanggal_kembali');
+        $this->assertDatabaseMissing('loans', ['nama_peminjam' => 'Guru Kembali Terlalu Jauh']);
+    }
+
+    public function test_can_borrow_exactly_up_to_six_months_ahead(): void
+    {
+        // Simulasi Jumat 11 Des 2026 -> tepat 6 bulan ke depan adalah Jumat 11 Jun 2027
+        Carbon::setTestNow(Carbon::parse('2026-12-11 09:00:00', 'Asia/Jakarta'));
+
+        $maxPinjam = Carbon::parse('2027-06-11 09:00:00', 'Asia/Jakarta');
+        $maxKembali = Carbon::parse('2027-06-11 11:00:00', 'Asia/Jakarta');
+
+        $response = $this->actingAs($this->peminjam)->post(route('peminjam.peminjaman.store'), [
+            'category_id' => $this->category->id,
+            'nama_peminjam' => 'Guru Batas 6 Bulan',
+            'jumlah' => 1,
+            'tanggal_pinjam' => $maxPinjam->format('Y-m-d H:i:s'),
+            'tanggal_kembali' => $maxKembali->format('Y-m-d H:i:s'),
+            'alasan_tujuan' => 'Ujian akhir semester',
+        ]);
+
+        $response->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('loans', [
+            'nama_peminjam' => 'Guru Batas 6 Bulan',
+            'status' => 'dipinjam',
+        ]);
+    }
+
+    public function test_cannot_return_more_than_seven_days_from_tanggal_pinjam(): void
+    {
+        // Pinjam 2 bulan ke depan (Senin 2027-01-11 09:00), kembali 8 hari kemudian (Selasa 2027-01-19 11:00)
+        $pinjam = Carbon::parse('2027-01-11 09:00:00', 'Asia/Jakarta');
+        $tooLateKembali = Carbon::parse('2027-01-19 11:00:00', 'Asia/Jakarta');
+
+        $response = $this->actingAs($this->peminjam)->post(route('peminjam.peminjaman.store'), [
+            'category_id' => $this->category->id,
+            'nama_peminjam' => 'Guru Lebih Seminggu',
+            'jumlah' => 1,
+            'tanggal_pinjam' => $pinjam->format('Y-m-d H:i:s'),
+            'tanggal_kembali' => $tooLateKembali->format('Y-m-d H:i:s'),
+            'alasan_tujuan' => 'Peminjaman melebihi batas 1 minggu',
+        ]);
+
+        $response->assertSessionHasErrors('tanggal_kembali');
+        $this->assertDatabaseMissing('loans', ['nama_peminjam' => 'Guru Lebih Seminggu']);
+    }
+
+    public function test_can_borrow_up_to_exactly_seven_days_from_tanggal_pinjam(): void
+    {
+        // Pinjam 2 bulan ke depan (Senin 2027-01-11 09:00), kembali tepat 7 hari kemudian (Senin 2027-01-18 12:00)
+        $pinjam = Carbon::parse('2027-01-11 09:00:00', 'Asia/Jakarta');
+        $exactWeekKembali = Carbon::parse('2027-01-18 12:00:00', 'Asia/Jakarta');
+
+        $response = $this->actingAs($this->peminjam)->post(route('peminjam.peminjaman.store'), [
+            'category_id' => $this->category->id,
+            'nama_peminjam' => 'Guru Tepat Seminggu',
+            'jumlah' => 1,
+            'tanggal_pinjam' => $pinjam->format('Y-m-d H:i:s'),
+            'tanggal_kembali' => $exactWeekKembali->format('Y-m-d H:i:s'),
+            'alasan_tujuan' => 'Kegiatan proyek 1 minggu',
+        ]);
+
+        $response->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('loans', [
+            'nama_peminjam' => 'Guru Tepat Seminggu',
+            'status' => 'dipinjam',
+        ]);
+    }
 }
 

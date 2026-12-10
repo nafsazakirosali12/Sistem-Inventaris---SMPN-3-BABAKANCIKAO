@@ -718,21 +718,22 @@
                                            name="tanggal_pinjam"
                                            x-model="tanggalPinjam"
                                            :min="minPinjamDatetime"
+                                           :max="maxPinjamDatetime"
                                            @input="schedulePinjamChange()"
                                            @change="schedulePinjamChange()"
                                            @blur="flushPinjamChange()"
                                            required
-                                           :class="isPinjamInPast ? 'border-red-500 focus:border-red-500 focus:ring-red-200' : 'border-[#D9E4E2] focus:border-[#0F766E] focus:ring-[#0F766E]/20'"
+                                           :class="isPinjamInvalid ? 'border-red-500 focus:border-red-500 focus:ring-red-200' : 'border-[#D9E4E2] focus:border-[#0F766E] focus:ring-[#0F766E]/20'"
                                            class="w-full h-10 px-3 bg-[#F3F7F6] rounded-xl text-xs text-[#1F2937] border focus:bg-white focus:outline-none focus:ring-2 transition-all font-medium">
                                     
-                                    <!-- Warning Jika Waktu Pinjam di Masa Lalu -->
-                                    <template x-if="isPinjamInPast">
+                                    <!-- Warning Jika Waktu Pinjam Tidak Valid (Masa Lalu / > 6 Bulan) -->
+                                    <template x-if="isPinjamInvalid">
                                         <p class="text-[11px] text-red-600 font-medium flex items-center gap-1 mt-1">
                                             <span class="material-symbols-outlined text-[14px]">error</span>
-                                            <span>Tanggal atau jam pinjam tidak boleh di waktu yang sudah lewat.</span>
+                                            <span x-text="pinjamErrorMessage"></span>
                                         </p>
                                     </template>
-                                    <template x-if="!isPinjamInPast">
+                                    <template x-if="!isPinjamInvalid">
                                         <p class="text-[10px] text-gray-500 mt-1 flex items-center gap-1">
                                             <span class="material-symbols-outlined text-[12px] text-[#0F766E]">schedule</span>
                                             <span>Layanan: <span class="font-medium text-gray-700" x-text="`${sarprasSchedule.hariLayanan}, ${sarprasSchedule.jamBuka}–${sarprasSchedule.jamTutup} WIB`"></span></span>
@@ -746,13 +747,14 @@
                                         <label class="block text-xs font-semibold text-[#1F2937]">
                                             Batas Tanggal & Jam Kembali <span class="text-red-500">*</span>
                                         </label>
-                                        <span class="text-[10px] text-gray-500 font-medium"></span>
+                                        <span class="text-[10px] text-gray-500 font-medium">Maks. 7 hari</span>
                                     </div>
                                     <input type="datetime-local"
                                            x-ref="tanggalKembaliInput"
                                            name="tanggal_kembali"
                                            x-model="tanggalKembali"
                                            :min="minKembaliDatetime"
+                                           :max="maxKembaliDatetime"
                                            @input="scheduleKembaliChange()"
                                            @change="scheduleKembaliChange()"
                                            @blur="flushKembaliChange()"
@@ -862,6 +864,7 @@
             tanggalPinjam: (config.oldLoan && config.oldLoan.tanggalPinjam) ? config.oldLoan.tanggalPinjam : '',
             tanggalKembali: (config.oldLoan && config.oldLoan.tanggalKembali) ? config.oldLoan.tanggalKembali : '',
             minPinjamDatetime: '',
+            maxPinjamDatetime: '',
             currentClockText: '',
             alasanTujuan: (config.oldLoan && config.oldLoan.alasanTujuan) ? config.oldLoan.alasanTujuan : '',
             selectedCategories: (config.oldLoan && Array.isArray(config.oldLoan.selectedCategories)) ? config.oldLoan.selectedCategories : [], // Array of { category_id: int, qty: int }
@@ -1180,11 +1183,11 @@
                     return;
                 }
 
-                if (this.isPinjamInPast) {
+                if (this.isPinjamInvalid) {
                     if (typeof Swal !== 'undefined') {
                         Swal.fire({
                             title: 'Waktu Tidak Valid',
-                            text: 'Tanggal atau jam peminjaman tidak boleh di waktu yang sudah lewat.',
+                            text: this.pinjamErrorMessage || 'Tanggal atau jam peminjaman tidak valid.',
                             confirmButtonColor: '#0F766E',
                             confirmButtonText: 'Mengerti',
                             width: '22rem',
@@ -1198,7 +1201,7 @@
                             this.loanModalOpen = true;
                         });
                     } else {
-                        alert('Tanggal atau jam peminjaman tidak boleh di waktu yang sudah lewat.');
+                        alert(this.pinjamErrorMessage || 'Tanggal atau jam peminjaman tidak valid.');
                         this.loanModalOpen = true;
                     }
                     return;
@@ -1375,9 +1378,24 @@
                 return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
             },
 
+            getMaxLoanDate(baseDate = new Date()) {
+                const targetMonth = baseDate.getMonth() + 6;
+                const targetYear = baseDate.getFullYear() + Math.floor(targetMonth / 12);
+                const normalizedMonth = targetMonth % 12;
+                const lastDayOfTargetMonth = new Date(targetYear, normalizedMonth + 1, 0).getDate();
+                const clampedDay = Math.min(baseDate.getDate(), lastDayOfTargetMonth);
+                return new Date(targetYear, normalizedMonth, clampedDay, 23, 59, 0, 0);
+            },
+
+            getMaxKembaliDate() {
+                const base = this.parseLocalDatetime(this.tanggalPinjam) || new Date();
+                return new Date(base.getFullYear(), base.getMonth(), base.getDate() + 7, 23, 59, 0, 0);
+            },
+
             updateRealtimeClock(isInitial = false) {
                 const now = new Date();
                 this.minPinjamDatetime = this.formatDatetime(now);
+                this.maxPinjamDatetime = this.formatDatetime(this.getMaxLoanDate(now));
 
                 const pad = (n) => String(n).padStart(2, '0');
                 this.currentClockText = `${pad(now.getHours())}:${pad(now.getMinutes())} WIB`;
@@ -1451,6 +1469,9 @@
 
                 const pinjamDate = this.parseLocalDatetime(this.tanggalPinjam);
                 if (!pinjamDate) return;
+                if (pinjamDate.getFullYear() >= 1000 && pinjamDate.getTime() > this.getMaxLoanDate().getTime()) {
+                    return;
+                }
                 const curVal = pinjamDate.getHours() * 60 + pinjamDate.getMinutes();
                 const bukaVal = this.getJamBukaHour() * 60 + this.getJamBukaMinute();
                 const tutupVal = this.getJamTutupHour() * 60 + this.getJamTutupMinute();
@@ -1560,6 +1581,9 @@
 
                 const kembaliDate = this.parseLocalDatetime(this.tanggalKembali);
                 if (!kembaliDate) return;
+                if (kembaliDate.getFullYear() >= 1000 && kembaliDate.getTime() > this.getMaxKembaliDate().getTime()) {
+                    return;
+                }
                 const curVal = kembaliDate.getHours() * 60 + kembaliDate.getMinutes();
                 const bukaVal = this.getJamBukaHour() * 60 + this.getJamBukaMinute();
                 const tutupVal = this.getJamTutupHour() * 60 + this.getJamTutupMinute();
@@ -1696,8 +1720,33 @@
                 return pinjamDate.getTime() < nowTime;
             },
 
+            get isPinjamExceedsMax() {
+                if (!this.tanggalPinjam) return false;
+                const pinjamDate = this.parseLocalDatetime(this.tanggalPinjam);
+                if (!pinjamDate || pinjamDate.getFullYear() < 1000) return false;
+                return pinjamDate.getTime() > this.getMaxLoanDate().getTime();
+            },
+
+            get pinjamErrorMessage() {
+                if (this.isPinjamInPast) {
+                    return 'Tanggal atau jam pinjam tidak boleh di waktu yang sudah lewat.';
+                }
+                if (this.isPinjamExceedsMax) {
+                    return 'Tanggal dan jam peminjaman maksimal hanya dapat dilakukan hingga 6 bulan ke depan.';
+                }
+                return null;
+            },
+
+            get isPinjamInvalid() {
+                return this.pinjamErrorMessage !== null;
+            },
+
             get minKembaliDatetime() {
                 return this.tanggalPinjam || this.minPinjamDatetime;
+            },
+
+            get maxKembaliDatetime() {
+                return this.formatDatetime(this.getMaxKembaliDate());
             },
 
             get kembaliErrorMessage() {
@@ -1705,6 +1754,9 @@
                 const pinjamDate = this.parseLocalDatetime(this.tanggalPinjam);
                 const kembaliDate = this.parseLocalDatetime(this.tanggalKembali);
                 if (!pinjamDate || !kembaliDate) return null;
+                if (kembaliDate.getFullYear() >= 1000 && kembaliDate.getTime() > this.getMaxKembaliDate().getTime()) {
+                    return 'Batas tanggal dan jam pengembalian maksimal 7 hari (1 minggu) dari tanggal peminjaman.';
+                }
                 const pinjamTime = pinjamDate.getTime();
                 const kembaliTime = kembaliDate.getTime();
 
