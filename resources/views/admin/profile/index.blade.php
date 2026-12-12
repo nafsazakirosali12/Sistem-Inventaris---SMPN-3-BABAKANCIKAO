@@ -25,7 +25,7 @@
                         onclick="openEditProfileModal()"
                         class="h-10 px-4 rounded-lg bg-[#0F766E] hover:bg-[#115E59] text-white text-xs font-semibold flex items-center gap-2 shadow-sm transition-all focus:outline-none focus:ring-2 focus:ring-[#0F766E]/40">
                     <span class="material-symbols-outlined text-[16px]">edit</span>
-                    <span>Edit</span>
+                    <span>Ubah</span>
                 </button>
             </div>
         </div>

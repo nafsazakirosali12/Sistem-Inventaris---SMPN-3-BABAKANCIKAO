@@ -261,13 +261,29 @@
         margin: 0 auto;
         width: 100%;
         max-width: 1180px; /* A4 Landscape Proportional Width */
-        padding: 2.54cm; /* Margin 2.54 cm pada seluruh sisi */
+        padding: 1rem; /* Padding nyaman di layar kecil/mobile */
         box-sizing: border-box;
+    }
+    @media (min-width: 640px) {
+        .kib-paper-sheet {
+            padding: 1.5rem 2rem;
+        }
+    }
+    @media (min-width: 1024px) {
+        .kib-paper-sheet {
+            padding: 2.5rem 3rem;
+        }
     }
 
     /* ── Official Table KIB B Styling (Landscape) ─────────────────── */
+    .kib-table-scroll {
+        width: 100%;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+    }
     .kib-table {
         width: 100%;
+        min-width: 1080px; /* Menjaga proporsi 16 kolom KIB B agar tidak terhimpit di layar kecil */
         border-collapse: collapse;
         table-layout: fixed;
         font-size: 9px;
@@ -277,7 +293,8 @@
         border: 1px solid #000000;
         padding: 3.5px 4px;
         vertical-align: middle;
-        word-break: break-word;
+        word-break: normal;
+        overflow-wrap: break-word;
     }
     .kib-table th {
         background-color: #f3f4f6;
@@ -293,17 +310,19 @@
         padding: 2px;
     }
 
-    /* ── Print Stylesheet (Landscape, Margin 2.54 cm, Tanpa Header Berulang) ─ */
+    /* ── Print Stylesheet (Landscape, Tanpa Header/Footer Browser, Pas Kertas A4) ─ */
     @media print {
         @page {
             size: A4 landscape;
-            margin: 2.54cm 2.54cm 2.54cm 2.54cm; /* Margin 2.54 cm pada seluruh 4 sisi */
+            margin: 0; /* Menghilangkan header/footer bawaan browser (tanggal, URL, nomor halaman) */
         }
         html, body {
             background-color: #ffffff !important;
             color: #000000 !important;
             margin: 0 !important;
             padding: 0 !important;
+            min-height: 0 !important;
+            height: auto !important;
         }
         nav, aside, header, footer, .no-print, .main-navbar {
             display: none !important;
@@ -311,22 +330,112 @@
         .md\:pl-64 {
             padding-left: 0 !important;
         }
+        .pt-16 {
+            padding-top: 0 !important;
+        }
+        .min-h-screen {
+            min-height: 0 !important;
+        }
         main {
             max-width: 100% !important;
+            width: 100% !important;
+            padding: 0 !important;
+            margin: 0 !important;
+        }
+        .report-print-root {
+            margin: 0 !important;
+            padding: 0 !important;
+        }
+        .report-card-shell {
+            border: none !important;
+            border-radius: 0 !important;
+            box-shadow: none !important;
+            background: #ffffff !important;
+            overflow: visible !important;
+            margin: 0 !important;
+            padding: 0 !important;
+        }
+        .report-card-body {
+            background: #ffffff !important;
             padding: 0 !important;
             margin: 0 !important;
         }
         .kib-paper-sheet {
             box-shadow: none !important;
             border: none !important;
-            padding: 0 !important; /* Margin fisik diatur sepenuhnya oleh @page */
+            border-radius: 0 !important;
+            padding: 1.2cm 1.4cm !important;
             margin: 0 !important;
             width: 100% !important;
             max-width: 100% !important;
+            -webkit-box-decoration-break: clone;
+            box-decoration-break: clone;
+        }
+        .kib-table-scroll {
+            overflow: visible !important;
+            padding: 0 !important;
         }
         .kib-table {
-            font-size: 7.5pt !important;
+            width: 100% !important;
+            min-width: 0 !important;
+            font-size: 6.2pt !important;
+            line-height: 1.2 !important;
             page-break-inside: auto;
+        }
+        .kib-table th, .kib-table td {
+            font-size: inherit !important;
+            padding: 2px 2.5px !important;
+            word-break: normal !important;
+            overflow-wrap: break-word !important;
+        }
+        .kib-table tr.col-numbers td {
+            font-size: 5.8pt !important;
+            padding: 1.5px 1px !important;
+        }
+        .kib-kop-wrapper {
+            flex-direction: row !important;
+            position: relative !important;
+            min-height: 54px !important;
+            margin-bottom: 4px !important;
+        }
+        .kib-kop-logo {
+            position: absolute !important;
+            left: 0 !important;
+            top: 50% !important;
+            transform: translateY(-50%) !important;
+        }
+        .kib-kop-logo img {
+            width: 48px !important;
+            height: 48px !important;
+        }
+        .kib-kop-title {
+            padding-left: 4.5rem !important;
+            padding-right: 4.5rem !important;
+        }
+        .kib-kop-title h2, .kib-kop-title h4 {
+            font-size: 9pt !important;
+        }
+        .kib-kop-title h3 {
+            font-size: 10.5pt !important;
+        }
+        .kib-identity-box {
+            font-size: 7pt !important;
+            line-height: 1.25 !important;
+            margin-top: 4px !important;
+            padding-top: 4px !important;
+        }
+        .kib-signatures {
+            margin-top: 16px !important;
+            padding-top: 6px !important;
+            font-size: 7.5pt !important;
+            page-break-inside: avoid !important;
+        }
+        .kib-signatures-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+            gap: 2rem !important;
+        }
+        .kib-signatures .h-16 {
+            height: 44px !important;
         }
         .kib-table thead {
             display: table-row-group !important; /* Mencegah judul kolom diulang saat ganti halaman */
@@ -335,15 +444,12 @@
             page-break-inside: avoid;
             page-break-after: auto;
         }
-        .kib-signatures {
-            page-break-inside: avoid !important;
-        }
     }
 </style>
 @endpush
 
 @section('content')
-<div class="space-y-5">
+<div class="report-print-root space-y-5">
 
     <!-- PAGE HEADER: Sederhana & Bersih -->
     <div class="no-print flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
@@ -480,7 +586,7 @@
     </div>
 
     <!-- 2. CARD PREVIEW KERTAS ASLI (Ukuran A4 Landscape) DENGAN TOMBOL CETAK / UNDUH DI ATASNYA -->
-    <div class="bg-white rounded-xl border border-[#D9E4E2] shadow-xs overflow-hidden">
+    <div class="report-card-shell bg-white rounded-xl border border-[#D9E4E2] shadow-xs overflow-hidden">
 
         <!-- Bilah Aksi di Atas Lembar Kertas: Tombol Cetak / Unduh -->
         <div class="no-print p-4 sm:p-5 border-b border-[#D9E4E2] bg-[#F8FBFA] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
@@ -498,12 +604,12 @@
             </div>
 
             <!-- Tombol Cetak & Unduh Dokumen Asli di Atas Tabel -->
-            <div class="flex items-center gap-2 shrink-0">
+            <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto shrink-0">
                 <!-- Tombol Unduh Dokumen Asli Resmi (PDF / Excel / Word) -->
                 <button type="button"
                         id="btnUnduhDokumen"
                         onclick="downloadOfficialDocument()"
-                        class="h-9 px-4 bg-[#0F766E] hover:bg-[#115E59] text-white rounded-lg text-xs font-bold transition-all shadow-xs flex items-center gap-2 cursor-pointer">
+                        class="flex-1 sm:flex-none justify-center h-9 px-4 bg-[#0F766E] hover:bg-[#115E59] text-white rounded-lg text-xs font-bold transition-all shadow-xs flex items-center gap-2 cursor-pointer">
                     <span class="material-symbols-outlined text-[18px]" id="btnIcon">picture_as_pdf</span>
                     <span id="btnText">Unduh Dokumen (.pdf)</span>
                 </button>
@@ -511,91 +617,97 @@
                 <!-- Tombol Cetak Pratinjau Kertas Langsung -->
                 <button type="button"
                         onclick="printDocument()"
-                        class="h-9 px-3 bg-white hover:bg-gray-50 border border-[#D9E4E2] text-[#374151] rounded-lg text-xs font-semibold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
+                        class="h-9 px-3 bg-white hover:bg-gray-50 border border-[#D9E4E2] text-[#374151] rounded-lg text-xs font-semibold transition-all shadow-xs flex items-center justify-center gap-1.5 cursor-pointer"
                         title="Cetak pratinjau lembar kerja langsung ke printer">
                     <span class="material-symbols-outlined text-[16px] text-[#0F766E]">print</span>
-                    <span class="hidden sm:inline">Cetak</span>
+                    <span>Cetak</span>
                 </button>
             </div>
         </div>
 
-        <!-- Container Scrollable Lembar Kertas -->
-        <div class="p-4 sm:p-6 bg-[#F3F7F6] overflow-x-auto flex justify-center">
+        <!-- Container Lembar Kertas Responsif -->
+        <div class="report-card-body p-2.5 sm:p-5 lg:p-6 bg-[#F3F7F6]">
 
             <!-- LEMBAR KERTAS ASLI (KIB B Sheet: A4 Landscape, Mengikuti kop.jpeg & bawah.jpeg) -->
             <div id="printableDocument" class="kib-paper-sheet">
 
-                <!-- KOP SURAT (Logo di kiri, 3 Baris Judul Ditengah, Identitas vertikal menyatu) -->
+                <!-- KOP SURAT (Logo di kiri pada desktop/cetak, rapi bertumpuk di mobile) -->
                 <div class="border-b-4 border-double border-black pb-3 mb-4">
-                    <div class="relative flex items-center justify-center min-h-[72px] mb-2">
-                        <!-- Logo Instansi Tetap di Sebelah Kiri -->
+                    <div class="kib-kop-wrapper relative flex flex-col sm:flex-row items-center justify-center gap-2 sm:gap-0 min-h-[72px] mb-2">
+                        <!-- Logo Instansi Tetap di Sebelah Kiri pada layar sm+ -->
                         @php
                             $logoSrc = (!empty($schoolProfile->logo) && file_exists(public_path($schoolProfile->logo)))
                                 ? asset($schoolProfile->logo)
                                 : asset('images/logo-sekolah.png');
                         @endphp
-                        <div class="absolute left-0 top-1/2 -translate-y-1/2">
-                            <img src="{{ $logoSrc }}" alt="Logo" class="w-16 h-16 object-contain">
+                        <div class="kib-kop-logo sm:absolute sm:left-0 sm:top-1/2 sm:-translate-y-1/2">
+                            <img src="{{ $logoSrc }}" alt="Logo" class="w-12 h-12 sm:w-16 sm:h-16 object-contain">
                         </div>
 
                         <!-- Tiga Baris Judul Ditengah (Centering Penuh) -->
-                        <div class="text-center w-full px-20">
-                            <h2 class="text-xs sm:text-sm font-bold tracking-wider uppercase text-black leading-tight">
+                        <div class="kib-kop-title text-center w-full px-1 sm:px-20">
+                            <h2 class="text-[11px] sm:text-sm font-bold tracking-wider uppercase text-black leading-tight">
                                 PEMERINTAH {{ strtoupper($schoolProfile->kabupaten_kota ?: 'KABUPATEN PURWAKARTA') }}
                             </h2>
-                            <h3 class="text-sm sm:text-base font-bold tracking-wide uppercase text-black mt-1 leading-tight">
+                            <h3 class="text-xs sm:text-base font-bold tracking-wide uppercase text-black mt-1 leading-tight">
                                 REKAPITULASI INVENTARIS BARANG (KIB) B
                             </h3>
-                            <h4 class="text-xs sm:text-sm font-bold tracking-wider uppercase text-black mt-0.5 leading-tight">
+                            <h4 class="text-[11px] sm:text-sm font-bold tracking-wider uppercase text-black mt-0.5 leading-tight">
                                 PERALATAN DAN MESIN
                             </h4>
                         </div>
                     </div>
 
                     <!-- Identitas Lengkap Menyatu (Nomor kode lokasi tidak dipisah ke atas) -->
-                    <div class="mt-2 pt-2 border-t border-black text-[10px] text-black leading-relaxed">
+                    <div class="kib-identity-box mt-2 pt-2 border-t border-black text-[10px] text-black leading-relaxed">
                         <table class="w-full">
                             <tr>
-                                <td class="font-bold w-44 py-0.5">PROVINSI</td>
-                                <td class="font-bold w-3">:</td>
-                                <td class="uppercase">{{ $schoolProfile->provinsi ?: '-' }}</td>
+                                <td class="font-bold w-32 sm:w-44 py-0.5 align-top">PROVINSI</td>
+                                <td class="font-bold w-3 py-0.5 align-top">:</td>
+                                <td class="uppercase py-0.5 align-top">{{ $schoolProfile->provinsi ?: '-' }}</td>
                             </tr>
                             <tr>
-                                <td class="font-bold py-0.5">KAB./KOTA</td>
-                                <td class="font-bold">:</td>
-                                <td class="uppercase">{{ $schoolProfile->kabupaten_kota ?: '-' }}</td>
+                                <td class="font-bold py-0.5 align-top">KAB./KOTA</td>
+                                <td class="font-bold py-0.5 align-top">:</td>
+                                <td class="uppercase py-0.5 align-top">{{ $schoolProfile->kabupaten_kota ?: '-' }}</td>
                             </tr>
                             <tr>
-                                <td class="font-bold py-0.5">BIDANG</td>
-                                <td class="font-bold">:</td>
-                                <td class="uppercase">{{ $schoolProfile->bidang ?: '-' }}</td>
+                                <td class="font-bold py-0.5 align-top">BIDANG</td>
+                                <td class="font-bold py-0.5 align-top">:</td>
+                                <td class="uppercase py-0.5 align-top">{{ $schoolProfile->bidang ?: '-' }}</td>
                             </tr>
                             <tr>
-                                <td class="font-bold py-0.5">UNIT ORGANISASI</td>
-                                <td class="font-bold">:</td>
-                                <td class="uppercase">{{ $schoolProfile->unit_organisasi ?: '-' }}</td>
+                                <td class="font-bold py-0.5 align-top">UNIT ORGANISASI</td>
+                                <td class="font-bold py-0.5 align-top">:</td>
+                                <td class="uppercase py-0.5 align-top">{{ $schoolProfile->unit_organisasi ?: '-' }}</td>
                             </tr>
                             <tr>
-                                <td class="font-bold py-0.5">SUB UNIT ORGANISASI</td>
-                                <td class="font-bold">:</td>
-                                <td class="uppercase">{{ $schoolProfile->sub_unit_organisasi ?: '-' }}</td>
+                                <td class="font-bold py-0.5 align-top">SUB UNIT ORGANISASI</td>
+                                <td class="font-bold py-0.5 align-top">:</td>
+                                <td class="uppercase py-0.5 align-top">{{ $schoolProfile->sub_unit_organisasi ?: '-' }}</td>
                             </tr>
                             <tr>
-                                <td class="font-bold py-0.5">UPB</td>
-                                <td class="font-bold">:</td>
-                                <td class="uppercase">{{ $schoolProfile->upb ?: '-' }}</td>
+                                <td class="font-bold py-0.5 align-top">UPB</td>
+                                <td class="font-bold py-0.5 align-top">:</td>
+                                <td class="uppercase py-0.5 align-top">{{ $schoolProfile->upb ?: '-' }}</td>
                             </tr>
                             <tr>
-                                <td class="font-bold py-0.5">NO. KODE LOKASI</td>
-                                <td class="font-bold">:</td>
-                                <td class="font-mono font-bold">{{ $schoolProfile->no_kode_lokasi ?: '-' }}</td>
+                                <td class="font-bold py-0.5 align-top">NO. KODE LOKASI</td>
+                                <td class="font-bold py-0.5 align-top">:</td>
+                                <td class="font-mono font-bold py-0.5 align-top">{{ $schoolProfile->no_kode_lokasi ?: '-' }}</td>
                             </tr>
                         </table>
                     </div>
                 </div>
 
+                <!-- Petunjuk Scroll Horizontal di Layar Kecil -->
+                <div class="no-print xl:hidden flex items-center gap-1.5 text-[11px] text-[#0F766E] bg-[#F0FDFA] border border-[#CCFBF1] rounded-lg px-3 py-1.5 mb-2.5">
+                    <span class="material-symbols-outlined text-[15px] shrink-0">swipe</span>
+                    <span>Geser tabel ke samping untuk melihat seluruh 16 kolom laporan KIB B.</span>
+                </div>
+
                 <!-- TABEL DATA 16 KOLOM KIB B (Format A4 Landscape) -->
-                <div class="overflow-x-auto">
+                <div class="kib-table-scroll pb-1">
                     <table class="kib-table">
                         <thead>
                             <!-- Header Baris 1: Proposi 100% Sesuai PDF Asli -->
@@ -680,7 +792,7 @@
 
                 <!-- BAGIAN TANDA TANGAN / PENGESAHAN (Nama & NIP dari Database school_profile) -->
                 <div class="kib-signatures mt-8 pt-3 text-[10px] text-black" style="page-break-inside: avoid;">
-                    <div class="grid grid-cols-2 gap-12">
+                    <div class="kib-signatures-grid grid grid-cols-1 sm:grid-cols-2 gap-6 sm:gap-12">
 
                         <!-- Kolom Kiri: Mengetahui / Kepala Sekolah -->
                         <div class="text-center">

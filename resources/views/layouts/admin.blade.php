@@ -102,6 +102,29 @@
             overflow: hidden;
         }
 
+        @media print {
+            html, body {
+                background: #ffffff !important;
+                min-height: 0 !important;
+                height: auto !important;
+                margin: 0 !important;
+                padding: 0 !important;
+            }
+            .admin-main-shell {
+                padding-left: 0 !important;
+                padding-top: 0 !important;
+                min-height: 0 !important;
+                height: auto !important;
+                display: block !important;
+            }
+            .admin-main-shell > main {
+                max-width: 100% !important;
+                width: 100% !important;
+                padding: 0 !important;
+                margin: 0 !important;
+            }
+        }
+
         /* ── Custom Select2 (Admin Modern Theme) ──────────── */
         .select2-container {
             width: 100% !important;
@@ -248,7 +271,7 @@
     @include('components.admin.sidebar')
 
     <!-- Main Workspace Wrapper -->
-    <div class="md:pl-64 flex flex-col min-h-screen pt-16 transition-all duration-200">
+    <div class="admin-main-shell md:pl-64 flex flex-col min-h-screen pt-16 transition-all duration-200">
         <main class="relative flex-1 w-full max-w-7xl mx-auto p-4 sm:p-6 bg-[#F3F7F6]">
             @yield('content')
         </main>
